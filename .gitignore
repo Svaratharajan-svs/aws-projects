@@ -99,3 +99,4 @@ yarn-error.log*
 serverless-order-processing-system/node_modules/
 serverless-order-processing-system/.serverless/
 serverless-order-processing-system/.webpack/
+serverless-order-processing-system/.esbuild/

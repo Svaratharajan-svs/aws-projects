@@ -1,0 +1,37 @@
+{
+  "name": "serverless-order-processing-system",
+  "version": "1.0.0",
+  "description": "Event-driven order processing system using Serverless Framework v3",
+  "main": "dist/handler.js",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc -w",
+    "offline": "serverless offline",
+    "dev": "concurrently \"npm run watch\" \"npm run offline\"",
+    "deploy": "serverless deploy --verbose",
+    "remove": "serverless remove"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.600.0",
+    "@aws-sdk/client-sfn": "^3.600.0",
+    "@aws-sdk/client-sns": "^3.600.0",
+    "@aws-sdk/lib-dynamodb": "^3.600.0",
+    "uuid": "^8.3.2"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.137",
+    "@types/node": "^18.19.0",
+    "@types/uuid": "^11.0.0",
+    "concurrently": "^9.2.1",
+    "nodemon": "^3.1.11",
+    "serverless": "^3.38.0",
+    "serverless-esbuild": "^1.50.0",
+    "serverless-offline": "^13.3.0",
+    "serverless-step-functions": "^3.21.0",
+    "typescript": "^5.4.0"
+  },
+  "engines": {
+    "node": ">=18 <=20"
+  }
+}

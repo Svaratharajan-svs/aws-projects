@@ -1,0 +1,113 @@
+service: order-processing-system
+frameworkVersion: "3"
+
+plugins:
+  - serverless-esbuild
+  - serverless-offline
+  - serverless-step-functions
+
+provider:
+  name: aws
+  runtime: nodejs18.x
+  region: us-east-1
+  stage: ${opt:stage, 'dev'}
+  environment:
+    ORDERS_TABLE: OrdersTable
+    ORDER_QUEUE:
+      Fn::GetAtt: [OrderQueue, Arn]
+    ORDER_TOPIC:
+      Fn::GetAtt: [OrderTopic, TopicArn]
+custom:
+  esbuild:
+    bundle: true
+    minify: false
+    sourcemap: true
+    target: node18
+    platform: node
+    concurrency: 10
+
+
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:*
+          Resource: "*"
+        - Effect: Allow
+          Action:
+            - sns:Publish
+          Resource: "*"
+        - Effect: Allow
+          Action:
+            - sqs:SendMessage
+          Resource: "*"
+        - Effect: Allow
+          Action:
+            - states:StartExecution
+          Resource: "*"
+
+functions:
+  createOrder:
+    handler: src/handlers/createOrder.handler
+    events:
+      - httpApi:
+          path: /orders
+          method: post
+
+  chargePayment:
+    handler: src/handlers/chargePayment.handler
+
+  reserveInventory:
+    handler: src/handlers/reserveInventory.handler
+
+  completeOrder:
+    handler: src/handlers/completeOrder.handler
+
+resources:
+  Resources:
+    OrdersTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: OrdersTable
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: orderId
+            AttributeType: S
+        KeySchema:
+          - AttributeName: orderId
+            KeyType: HASH
+
+    OrderQueue:
+      Type: AWS::SQS::Queue
+      Properties:
+        QueueName: order-queue
+
+    OrderTopic:
+      Type: AWS::SNS::Topic
+      Properties:
+        TopicName: order-topic
+
+stepFunctions:
+  stateMachines:
+    orderStateMachine:
+      definition:
+        StartAt: ChargePayment
+        States:
+          ChargePayment:
+            Type: Task
+            Resource:
+              Fn::GetAtt: [ChargePaymentLambdaFunction, Arn]
+            Next: ReserveInventory
+
+          ReserveInventory:
+            Type: Task
+            Resource:
+              Fn::GetAtt: [ReserveInventoryLambdaFunction, Arn]
+            Next: CompleteOrder
+
+          CompleteOrder:
+            Type: Task
+            Resource:
+              Fn::GetAtt: [CompleteOrderLambdaFunction, Arn]
+            End: true
