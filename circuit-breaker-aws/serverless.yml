@@ -1,0 +1,107 @@
+service: circuit-breaker-service
+
+frameworkVersion: '3'
+
+provider:
+  name: aws
+  runtime: nodejs18.x
+  region: us-east-1
+  environment:
+    CIRCUIT_TABLE: CircuitStateTable
+  iamRoleStatements:
+    - Effect: Allow
+      Action:
+        - dynamodb:*
+        - sns:Publish
+        - states:StartExecution
+      Resource: "*"
+
+functions:
+  payment:
+    handler: dist/handlers/paymentHandler.handler
+    events:
+      - httpApi:
+          path: /pay
+          method: post
+
+  recovery:
+    handler: dist/handlers/recoveryHandler.handler
+
+  testPayment:
+    handler: dist/handlers/testPayment.handler
+
+resources:
+  Resources:
+    CircuitStateTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: CircuitStateTable
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: service
+            AttributeType: S
+        KeySchema:
+          - AttributeName: service
+            KeyType: HASH
+
+    CircuitAlertTopic:
+      Type: AWS::SNS::Topic
+      Properties:
+        TopicName: CircuitBreakerAlertTopic
+
+    RecoveryStateMachine:
+      Type: AWS::StepFunctions::StateMachine
+      Properties:
+        RoleArn:
+          Fn::GetAtt:
+            - StatesExecutionRole
+            - Arn
+        DefinitionString:
+          Fn::Sub: |
+            {
+              "StartAt": "WaitBeforeRetry",
+              "States": {
+                "WaitBeforeRetry": {
+                  "Type": "Wait",
+                  "Seconds": 30,
+                  "Next": "TestService"
+                },
+                "TestService": {
+                  "Type": "Task",
+                  "Resource": "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${self:service}-${sls:stage}-testPayment",
+                  "Next": "SuccessState",
+                  "Catch": [
+                    {
+                      "ErrorEquals": ["States.ALL"],
+                      "Next": "FailState"
+                    }
+                  ]
+                },
+                "SuccessState": {
+                  "Type": "Succeed"
+                },
+                "FailState": {
+                  "Type": "Fail"
+                }
+              }
+            }
+
+    StatesExecutionRole:
+      Type: AWS::IAM::Role
+      Properties:
+        AssumeRolePolicyDocument:
+          Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Principal:
+                Service: states.amazonaws.com
+              Action: sts:AssumeRole
+        Policies:
+          - PolicyName: StepFunctionsPolicy
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - lambda:InvokeFunction
+                  Resource: "*"

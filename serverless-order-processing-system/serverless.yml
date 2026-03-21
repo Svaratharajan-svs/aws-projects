@@ -11,12 +11,47 @@ provider:
   runtime: nodejs18.x
   region: us-east-1
   stage: ${opt:stage, 'dev'}
+
   environment:
     ORDERS_TABLE: OrdersTable
     ORDER_QUEUE:
       Fn::GetAtt: [OrderQueue, Arn]
     ORDER_TOPIC:
       Fn::GetAtt: [OrderTopic, TopicArn]
+    STATE_MACHINE_ARN:
+      Ref: OrderStateMachineStepFunctionsStateMachine
+
+  iam:
+    role:
+      statements:
+        # DynamoDB permissions
+        - Effect: Allow
+          Action:
+            - dynamodb:PutItem
+            - dynamodb:GetItem
+            - dynamodb:UpdateItem
+            - dynamodb:Scan
+          Resource:
+            - arn:aws:dynamodb:${self:provider.region}:*:table/OrdersTable
+
+        # SNS permissions
+        - Effect: Allow
+          Action:
+            - sns:Publish
+          Resource: "*"
+
+        # SQS permissions
+        - Effect: Allow
+          Action:
+            - sqs:SendMessage
+          Resource: "*"
+
+        # Step Functions permissions
+        - Effect: Allow
+          Action:
+            - states:StartExecution
+          Resource: "*"
+
 custom:
   esbuild:
     bundle: true
@@ -26,34 +61,14 @@ custom:
     platform: node
     concurrency: 10
 
-
-  iam:
-    role:
-      statements:
-        - Effect: Allow
-          Action:
-            - dynamodb:*
-          Resource: "*"
-        - Effect: Allow
-          Action:
-            - sns:Publish
-          Resource: "*"
-        - Effect: Allow
-          Action:
-            - sqs:SendMessage
-          Resource: "*"
-        - Effect: Allow
-          Action:
-            - states:StartExecution
-          Resource: "*"
-
 functions:
   createOrder:
     handler: src/handlers/createOrder.handler
     events:
-      - httpApi:
+      - http:
           path: /orders
           method: post
+          cors: true
 
   chargePayment:
     handler: src/handlers/chargePayment.handler
@@ -88,9 +103,27 @@ resources:
       Properties:
         TopicName: order-topic
 
+    # FIXED: Log group using Fn::Sub
+    OrderStateMachineLogGroup:
+      Type: AWS::Logs::LogGroup
+      Properties:
+        LogGroupName:
+          Fn::Sub: "/aws/states/orderStateMachine-${self:provider.stage}"
+        RetentionInDays: 7
+
 stepFunctions:
   stateMachines:
     orderStateMachine:
+      name: orderStateMachine-${self:provider.stage}
+
+      loggingConfig:
+        level: ALL
+        includeExecutionData: true
+        destinations:
+          - Fn::GetAtt:
+              - OrderStateMachineLogGroup
+              - Arn
+
       definition:
         StartAt: ChargePayment
         States:

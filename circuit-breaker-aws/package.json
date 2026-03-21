@@ -1,0 +1,37 @@
+{
+  "name": "circuit-breaker-aws",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc -w",
+    "offline": "serverless offline",
+    "dev": "concurrently \"npm run watch\" \"npm run offline\"",
+    "deploy": "npm run build && serverless deploy --verbose",
+    "remove": "serverless remove"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1004.0",
+    "@aws-sdk/client-sfn": "^3.1004.0",
+    "@aws-sdk/client-sns": "^3.1004.0",
+    "@aws-sdk/lib-dynamodb": "^3.1004.0",
+    "aws-lambda": "^1.0.7",
+    "aws-sdk": "^2.1693.0"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.161",
+    "@types/node": "^25.3.5",
+    "concurrently": "^9.2.1",
+    "nodemon": "^3.1.14",
+    "serverless": "^3.38.0",
+    "serverless-esbuild": "^1.50.0",
+    "serverless-offline": "^13.3.0",
+    "serverless-plugin-typescript": "^2.1.5",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  }
+}
